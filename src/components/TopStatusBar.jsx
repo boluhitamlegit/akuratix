@@ -4,7 +4,7 @@ import { Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react';
 import AkuraTixLogo from './AkuraTixLogo';
 
 const NAV_ITEMS = [
-  { id: 'monitor', label: 'Kokpit' },
+  { id: 'monitor', label: 'Dashboard' },
   { id: 'presets', label: 'Preset' },
   { id: 'calibration', label: 'Kalibrasi' },
   { id: 'history', label: 'Riwayat' },
