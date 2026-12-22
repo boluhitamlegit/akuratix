@@ -1,0 +1,97 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #fafafa;
+    color: #111111;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+}
+
+/* Kanvas titik teknis khas alat ukur presisi */
+.tech-dot-grid {
+  background-color: #f8f8f6;
+  background-image: radial-gradient(rgba(17, 17, 17, 0.14) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.brutal-card {
+  background-color: #ffffff;
+  border: 2px solid #111111;
+  box-shadow: 4px 4px 0px #111111;
+}
+
+.brutal-card-yellow {
+  background-color: #FFC700;
+  border: 2px solid #111111;
+  box-shadow: 6px 6px 0px #111111;
+}
+
+.brutal-btn {
+  border: 2px solid #111111;
+  box-shadow: 3px 3px 0px #111111;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease;
+}
+
+.brutal-btn:hover:not(:disabled) {
+  filter: brightness(0.97);
+}
+
+.brutal-btn:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 0px 0px 0px #111111;
+}
+
+/* Pita hazard bergerak saat Relay RUN */
+@keyframes hazardSlide {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 40px 0;
+  }
+}
+
+.hazard-bar {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #111111 0px,
+    #111111 10px,
+    #FFC700 10px,
+    #FFC700 20px
+  );
+  background-size: 40px 40px;
+}
+
+.hazard-bar-active {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #111111 0px,
+    #111111 10px,
+    #22c55e 10px,
+    #22c55e 20px
+  );
+  background-size: 40px 40px;
+  animation: hazardSlide 0.8s linear infinite;
+}
+
+.tabular-nums-strict {
+  font-variant-numeric: tabular-nums;
+}
+
+.akuratix-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+.akuratix-scroll::-webkit-scrollbar-track {
+  background: rgba(17, 17, 17, 0.08);
+  border-radius: 999px;
+}
+.akuratix-scroll::-webkit-scrollbar-thumb {
+  background: #111111;
+  border-radius: 999px;
+}
