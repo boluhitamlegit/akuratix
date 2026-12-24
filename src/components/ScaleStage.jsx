@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence, useSpring } from 'framer-motion';
-import { AlertTriangle, CheckCircle2, Radio } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Radio, Tag } from 'lucide-react';
 
-// Animasi angka bergulir langsung di DOM tanpa memicu React re-render 60fps
 const RollingWeight = React.memo(function RollingWeight({ value }) {
   const spanRef = useRef(null);
   const initialTextRef = useRef(value.toFixed(1));
@@ -23,7 +22,7 @@ const RollingWeight = React.memo(function RollingWeight({ value }) {
   return (
     <span
       ref={spanRef}
-      className="font-pixel text-5xl sm:text-6xl xl:text-7xl tracking-tight text-[#111111] tabular-nums-strict leading-none"
+      className="font-pixel text-[clamp(2.25rem,9.5vw,4.25rem)] tracking-tight text-[#111111] tabular-nums-strict leading-none"
     >
       {initialTextRef.current}
     </span>
@@ -35,6 +34,7 @@ const ScaleStage = React.memo(function ScaleStage({
   deviceId,
   weight,
   target,
+  presetName,
   cutoffOffset,
   running,
   hxReady,
@@ -53,7 +53,6 @@ const ScaleStage = React.memo(function ScaleStage({
   const panCompression = Math.min(13, ratio * 13);
   const fillHeight = Math.max(0, ratio * 38);
 
-  // Skala penggaris Vernier: 1 layer digeser GPU lewat translate3d
   const pxPerGram = 2.2;
   const baseWeight = Math.floor(safeWeight / 10) * 10;
   const subOffsetPx = (baseWeight - safeWeight) * pxPerGram;
@@ -72,86 +71,92 @@ const ScaleStage = React.memo(function ScaleStage({
   const cutoffWidthPx = safeCutoff * pxPerGram;
 
   return (
-    <div className="brutal-card-yellow rounded-2xl overflow-hidden relative flex flex-col justify-between h-full">
-      {/* Strip Hazard Atas */}
-      <div className={`h-3 border-b-2 border-[#111111] ${running ? 'hazard-bar-active' : 'hazard-bar'}`} />
+    <div className="brutal-card-yellow rounded-2xl overflow-hidden relative flex flex-col justify-between h-full min-w-0">
+      <div className={`h-2.5 sm:h-3 border-b-2 border-[#111111] ${running ? 'hazard-bar-active' : 'hazard-bar'}`} />
 
-      {/* Stempel Animasi TARGET TERCAPAI */}
       <AnimatePresence>
         {showCelebration && (
           <motion.div
-            initial={{ scale: 2, opacity: 0, rotate: -14 }}
-            animate={{ scale: 1, opacity: 1, rotate: -6 }}
+            initial={{ scale: 1.8, opacity: 0, rotate: -12 }}
+            animate={{ scale: 1, opacity: 1, rotate: -5 }}
             exit={{ scale: 0.85, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 420, damping: 20 }}
-            className="absolute top-14 right-5 z-20 bg-[#111111] text-emerald-400 border-2 border-emerald-400 rounded-xl px-4 py-2 shadow-brutal flex items-center gap-2 pointer-events-none"
+            className="absolute top-12 right-3 sm:right-5 z-20 bg-[#111111] text-emerald-400 border-2 border-emerald-400 rounded-xl px-3 sm:px-4 py-1.5 sm:py-2 shadow-brutal flex items-center gap-1.5 pointer-events-none"
           >
-            <CheckCircle2 className="w-5 h-5" />
-            <span className="font-pixel text-xs sm:text-sm tracking-wider">
+            <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+            <span className="font-pixel text-[10px] sm:text-sm tracking-wider">
               TARGET TERCAPAI
             </span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
-        {/* Header Kartu */}
+      <div className="p-4 sm:p-6 flex-1 flex flex-col justify-between gap-4 sm:gap-5 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="bg-[#111111] text-[#FFC700] font-pixel text-[11px] px-2.5 py-1 rounded-md tracking-wider">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+            <span className="bg-[#111111] text-[#FFC700] font-pixel text-[10px] sm:text-[11px] px-2.5 py-1 rounded-md tracking-wider truncate max-w-[180px]">
               {deviceName}
             </span>
-            <span className="font-mono text-xs font-bold text-[#111111]/70">
+            <span className="font-mono text-[11px] font-bold text-[#111111]/70">
               {deviceId}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {running && (
-              <span className="inline-flex items-center gap-1.5 bg-emerald-400 text-[#111111] border-2 border-[#111111] rounded-full px-3 py-0.5 text-[11px] font-extrabold">
+              <span className="inline-flex items-center gap-1 bg-emerald-400 text-[#111111] border-2 border-[#111111] rounded-full px-2.5 py-0.5 text-[10px] font-extrabold">
                 <Radio className="w-3 h-3" />
                 RELAY AKTIF
               </span>
             )}
             {!hxReady && isDeviceOnline && (
-              <span className="inline-flex items-center gap-1 bg-rose-500 text-white border-2 border-[#111111] rounded-full px-3 py-0.5 text-[11px] font-extrabold">
+              <span className="inline-flex items-center gap-1 bg-rose-500 text-white border-2 border-[#111111] rounded-full px-2.5 py-0.5 text-[10px] font-extrabold">
                 <AlertTriangle className="w-3 h-3" />
-                HX711 ERROR
+                HX711 ERR
               </span>
             )}
             {hxReady && !tareDone && (
-              <span className="bg-white text-[#111111] border-2 border-[#111111] rounded-full px-3 py-0.5 text-[11px] font-extrabold">
+              <span className="bg-white text-[#111111] border-2 border-[#111111] rounded-full px-2.5 py-0.5 text-[10px] font-extrabold">
                 BELUM TARE
               </span>
             )}
           </div>
         </div>
 
-        {/* Angka Besar + Ilustrasi Piringan Timbangan (Transisi CSS ringan) */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-          <div className="md:col-span-8">
-            <div className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#111111]/70 mb-1">
-              BERAT TERUKUR REAL-TIME
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center min-w-0">
+          <div className="sm:col-span-8 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#111111]/70">
+                BERAT REAL-TIME
+              </span>
+              {presetName && (
+                <span className="inline-flex items-center gap-1 bg-[#111111] text-[#FFC700] rounded-md px-2 py-0.5 text-[10px] font-bold max-w-full truncate">
+                  <Tag className="w-2.5 h-2.5 shrink-0" />
+                  <span className="truncate">{presetName}</span>
+                </span>
+              )}
             </div>
-            <div className="flex items-baseline gap-2.5">
+
+            <div className="flex items-baseline gap-1.5 sm:gap-2.5 min-w-0">
               <RollingWeight value={safeWeight} />
-              <span className="font-pixel text-xl sm:text-2xl text-[#111111]/75">g</span>
+              <span className="font-pixel text-lg sm:text-2xl text-[#111111]/75 shrink-0">g</span>
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-bold">
-              <span className="bg-white border-2 border-[#111111] rounded-lg px-2.5 py-1 shadow-brutal-sm">
+
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold">
+              <span className="bg-white border-2 border-[#111111] rounded-lg px-2 sm:px-2.5 py-1 shadow-brutal-sm">
                 TARGET: <span className="font-mono">{safeTarget} g</span>
               </span>
-              <span className="bg-white/80 border-2 border-[#111111] rounded-lg px-2.5 py-1">
+              <span className="bg-white/85 border-2 border-[#111111] rounded-lg px-2 sm:px-2.5 py-1">
                 SISA: <span className="font-mono">{remaining.toFixed(1)} g</span>
               </span>
-              <span className="bg-[#111111] text-[#FFC700] rounded-lg px-2.5 py-1 font-mono">
+              <span className="bg-[#111111] text-[#FFC700] rounded-lg px-2 sm:px-2.5 py-1 font-mono">
                 {pct}%
               </span>
             </div>
           </div>
 
-          <div className="md:col-span-4 flex justify-center">
-            <div className="w-40 h-32 bg-white border-2 border-[#111111] rounded-xl shadow-brutal-sm p-2 relative overflow-hidden">
+          <div className="sm:col-span-4 flex justify-center">
+            <div className="w-32 h-24 sm:w-40 sm:h-32 bg-white border-2 border-[#111111] rounded-xl shadow-brutal-sm p-2 relative overflow-hidden">
               <svg viewBox="0 0 160 120" className="w-full h-full">
                 {running && (
                   <g>
@@ -204,17 +209,15 @@ const ScaleStage = React.memo(function ScaleStage({
           </div>
         </div>
 
-        {/* Penggaris Geser Presisi (Vernier Ruler - 1 Layer GPU Transform) */}
-        <div className="bg-white border-2 border-[#111111] rounded-xl p-3 shadow-brutal-sm">
-          <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 mb-1.5">
-            <span>VERNIER PRECISION SCALE</span>
+        <div className="bg-white border-2 border-[#111111] rounded-xl p-2.5 sm:p-3 shadow-brutal-sm min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 mb-1.5">
+            <span>VERNIER SCALE</span>
             <span>
-              {safeCutoff > 0 ? `CUTOFF ZONE: -${safeCutoff.toFixed(1)} g` : 'MODE PRESISI LANGSUNG'}
+              {safeCutoff > 0 ? `CUTOFF: -${safeCutoff.toFixed(1)} g` : 'PRESISI LANGSUNG'}
             </span>
           </div>
 
-          <div className="relative h-14 overflow-hidden rounded-lg bg-[#f8f8f6] border border-[#111111]/25">
-            {/* Zona Cutoff & Bendera Target */}
+          <div className="relative h-12 sm:h-14 overflow-hidden rounded-lg bg-[#f8f8f6] border border-[#111111]/25">
             {safeCutoff > 0 && Math.abs(targetOffsetPx) < 260 && (
               <div
                 className="absolute bottom-0 top-0 left-1/2 bg-rose-500/20 border-l border-dashed border-rose-600 pointer-events-none"
@@ -237,7 +240,6 @@ const ScaleStage = React.memo(function ScaleStage({
               </div>
             )}
 
-            {/* Container tunggal semua garis skala yang digeser GPU */}
             <div
               className="absolute inset-y-0 left-1/2 pointer-events-none will-change-transform"
               style={{
@@ -269,9 +271,8 @@ const ScaleStage = React.memo(function ScaleStage({
               })}
             </div>
 
-            {/* Jarum Tengah Presisi */}
             <div className="absolute left-1/2 top-0 bottom-0 -translate-x-1/2 z-20 flex flex-col items-center pointer-events-none">
-              <div className="w-0 h-0 border-l-[6px] border-r-[6px] border-t-[8px] border-l-transparent border-r-transparent border-t-[#111111]" />
+              <div className="w-0 h-0 border-l-[5px] border-r-[5px] border-t-[7px] border-l-transparent border-r-transparent border-t-[#111111]" />
               <div className="w-[2px] flex-1 bg-[#111111]" />
             </div>
           </div>

@@ -16,7 +16,6 @@ export const db = getDatabase(app);
 
 export const DEFAULT_DEVICE_ID = 'scale_01';
 
-// Membuat ID perintah unik yang selalu naik & aman untuk 32-bit signed long di ESP32
 let lastGeneratedId = 0;
 export function nextSafeCommandId(currentRemoteId = 0) {
   const epochSec = Math.floor(Date.now() / 1000);
@@ -38,11 +37,22 @@ export async function sendScaleCommand(deviceId, action, { value = 0, text = '',
   return id;
 }
 
-// =================================================
-// HELPER CRUD PRESETS & HISTORY
-// =================================================
+export async function registerDeviceEntry(deviceId, name = '') {
+  const cleanId = String(deviceId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!cleanId || cleanId.startsWith('_')) return null;
+  await update(ref(db, `devices/_shared/devices/${cleanId}`), {
+    id: cleanId,
+    name: String(name || cleanId).trim().slice(0, 32),
+  });
+  return cleanId;
+}
 
-export async function savePresetItem(deviceId, preset, existingId = null) {
+export async function removeDeviceEntry(deviceId) {
+  if (!deviceId || deviceId === DEFAULT_DEVICE_ID) return;
+  await remove(ref(db, `devices/_shared/devices/${deviceId}`));
+}
+
+export async function savePresetItem(preset, existingId = null) {
   const payload = {
     code: String(preset.code || 'P1').toUpperCase().slice(0, 6),
     name: String(preset.name || 'Target Baru').trim().slice(0, 32),
@@ -51,23 +61,23 @@ export async function savePresetItem(deviceId, preset, existingId = null) {
   };
 
   if (existingId) {
-    await set(ref(db, `devices/${deviceId}/presets/${existingId}`), payload);
+    await set(ref(db, `devices/_shared/presets/${existingId}`), payload);
     return existingId;
   }
 
-  const newRef = push(ref(db, `devices/${deviceId}/presets`));
+  const newRef = push(ref(db, 'devices/_shared/presets'));
   await set(newRef, payload);
   return newRef.key;
 }
 
-export async function togglePresetPin(deviceId, presetId, nextPinned) {
-  await update(ref(db, `devices/${deviceId}/presets/${presetId}`), {
+export async function togglePresetPin(presetId, nextPinned) {
+  await update(ref(db, `devices/_shared/presets/${presetId}`), {
     pinned: Boolean(nextPinned),
   });
 }
 
-export async function deletePresetItem(deviceId, presetId) {
-  await remove(ref(db, `devices/${deviceId}/presets/${presetId}`));
+export async function deletePresetItem(presetId) {
+  await remove(ref(db, `devices/_shared/presets/${presetId}`));
 }
 
 export async function deleteHistoryItem(deviceId, historyId) {

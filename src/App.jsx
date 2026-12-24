@@ -4,9 +4,9 @@ import TopStatusBar from './components/TopStatusBar';
 import ScaleStage from './components/ScaleStage';
 import ControlDeck from './components/ControlDeck';
 import PanModeCard from './components/PanModeCard';
-import { useScaleDevice } from './hooks/useScaleDevice';
+import { useScaleDevice, useDevicesList } from './hooks/useScaleDevice';
 import { useDynamicTab } from './hooks/useDynamicTab';
-import { DEFAULT_DEVICE_ID } from './lib/firebase';
+import { DEFAULT_DEVICE_ID, registerDeviceEntry } from './lib/firebase';
 import { playClickSound, playTargetReachedSound } from './lib/sound';
 import { ArrowRight, Bookmark, Sliders, Cpu, Zap } from 'lucide-react';
 
@@ -49,7 +49,15 @@ function TabFallback() {
 }
 
 export default function App() {
-  const deviceId = DEFAULT_DEVICE_ID;
+  const devicesList = useDevicesList();
+  const [deviceId, setDeviceId] = useState(() => {
+    try {
+      return localStorage.getItem('akuratix_device_id') || DEFAULT_DEVICE_ID;
+    } catch {
+      return DEFAULT_DEVICE_ID;
+    }
+  });
+
   const {
     meta,
     telemetry,
@@ -79,6 +87,32 @@ export default function App() {
     hxReady: telemetry.hxReady,
     isDeviceOnline,
   });
+
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(''), 2400);
+  }, []);
+
+  const handleSelectDevice = useCallback((id) => {
+    setDeviceId(id);
+    try {
+      localStorage.setItem('akuratix_device_id', id);
+    } catch {}
+    showToast(`Beralih ke perangkat ${id}`);
+  }, [showToast]);
+
+  const handleAddDevice = useCallback(async (rawId) => {
+    try {
+      const saved = await registerDeviceEntry(rawId, rawId);
+      if (saved) {
+        handleSelectDevice(saved);
+        showToast(`Perangkat ${saved} ditambahkan`);
+      }
+    } catch {
+      showToast('Gagal menambahkan perangkat');
+    }
+  }, [handleSelectDevice, showToast]);
 
   const triggerCelebration = useCallback(() => {
     const now = Date.now();
@@ -116,12 +150,6 @@ export default function App() {
       triggerCelebration();
     }
   }, [telemetry.panState, triggerCelebration]);
-
-  const showToast = useCallback((msg) => {
-    setToast(msg);
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(''), 2400);
-  }, []);
 
   const handleAction = useCallback(
     async (action, value = 0, label = '', text = '') => {
@@ -176,11 +204,15 @@ export default function App() {
     };
   }, [history]);
 
-  const displayName = (meta.deviceName || 'AKURATIX-01').toUpperCase();
+  const displayName = (meta.deviceName || deviceId || 'AKURATIX-01').toUpperCase();
 
   return (
     <div className="min-h-screen tech-dot-grid text-[#111111] flex flex-col">
       <TopStatusBar
+        deviceId={deviceId}
+        devicesList={devicesList}
+        onSelectDevice={handleSelectDevice}
+        onAddDevice={handleAddDevice}
         rssi={meta.rssi}
         running={telemetry.running}
         isDeviceOnline={isDeviceOnline}
@@ -197,23 +229,24 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
             transition={{ duration: 0.16 }}
-            className="fixed bottom-5 right-5 z-50 bg-[#111111] text-[#FFC700] border-2 border-[#FFC700] rounded-xl px-4 py-2.5 shadow-brutal text-xs font-bold"
+            className="fixed bottom-20 md:bottom-5 right-3 sm:right-5 left-3 sm:left-auto z-50 bg-[#111111] text-[#FFC700] border-2 border-[#FFC700] rounded-xl px-4 py-2.5 shadow-brutal text-xs font-bold text-center sm:text-left no-print"
           >
             {toast}
           </motion.div>
         )}
       </AnimatePresence>
 
-      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
+      <main className="max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 sm:pt-6 pb-24 md:pb-8 flex-1 min-w-0">
         {activeTab === 'monitor' && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-              <div className="lg:col-span-7">
+          <div className="space-y-4 sm:space-y-5 min-w-0">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch min-w-0">
+              <div className="lg:col-span-7 min-w-0">
                 <ScaleStage
                   deviceName={displayName}
                   deviceId={deviceId}
                   weight={telemetry.weight}
                   target={telemetry.target}
+                  presetName={telemetry.presetName}
                   cutoffOffset={telemetry.cutoffOffset}
                   running={telemetry.running}
                   hxReady={telemetry.hxReady}
@@ -222,7 +255,7 @@ export default function App() {
                   showCelebration={showCelebration}
                 />
               </div>
-              <div className="lg:col-span-5">
+              <div className="lg:col-span-5 min-w-0">
                 <ControlDeck
                   target={telemetry.target}
                   running={telemetry.running}
@@ -236,40 +269,47 @@ export default function App() {
 
             <PanModeCard telemetry={telemetry} onAction={handleAction} />
 
-            <div className="brutal-card rounded-2xl p-4 sm:p-5">
+            <div className="brutal-card rounded-2xl p-4 sm:p-5 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <div className="flex items-center gap-2">
-                  <Bookmark className="w-4 h-4 fill-[#FFC700]" />
-                  <span className="font-pixel text-xs sm:text-sm tracking-wide">
-                    PILIH CEPAT PRESET TARGET
+                <div className="flex items-center gap-2 min-w-0">
+                  <Bookmark className="w-4 h-4 fill-[#FFC700] shrink-0" />
+                  <span className="font-pixel text-xs sm:text-sm tracking-wide truncate">
+                    PILIH CEPAT TEMPLATE
                   </span>
                 </div>
                 <button
                   onClick={() => handleTabChange('presets')}
-                  className="text-xs font-bold flex items-center gap-1 hover:underline underline-offset-4"
+                  className="text-xs font-bold flex items-center gap-1 hover:underline underline-offset-4 shrink-0"
                 >
-                  Kelola Preset <ArrowRight className="w-3.5 h-3.5" />
+                  Kelola <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="flex gap-3 overflow-x-auto pb-1.5 akuratix-scroll">
+              <div className="flex gap-2.5 sm:gap-3 overflow-x-auto pb-1.5 akuratix-scroll">
                 {quickSlots.map((slot) => {
-                  const active = Number(telemetry.target) === slot.target;
+                  const active =
+                    Number(telemetry.target) === slot.target &&
+                    (!telemetry.presetName || telemetry.presetName === slot.name);
                   return (
                     <button
                       key={slot.id}
                       disabled={telemetry.running}
                       onClick={() =>
-                        handleAction('SET_TARGET', slot.target, `Preset ${slot.name} (${slot.target} g)`)
+                        handleAction(
+                          'SET_TARGET',
+                          slot.target,
+                          `Template ${slot.name} (${slot.target} g)`,
+                          slot.name
+                        )
                       }
-                      className={`min-w-[165px] text-left rounded-xl p-3 border-2 border-[#111111] transition-transform duration-100 hover:-translate-y-0.5 active:scale-[0.98] shrink-0 disabled:opacity-50 ${
+                      className={`min-w-[148px] sm:min-w-[165px] text-left rounded-xl p-2.5 sm:p-3 border-2 border-[#111111] transition-transform duration-100 hover:-translate-y-0.5 active:scale-[0.98] shrink-0 disabled:opacity-50 ${
                         active
                           ? 'bg-[#111111] text-[#FFC700]'
                           : 'bg-white text-[#111111] shadow-brutal-sm hover:bg-[#FFF9DB]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="font-mono text-[11px] font-bold opacity-75">
+                        <span className="font-mono text-[10px] sm:text-[11px] font-bold opacity-75">
                           {slot.code}
                         </span>
                         {slot.pinned && (
@@ -286,106 +326,141 @@ export default function App() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="brutal-card rounded-xl p-4">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5 text-[#111111]" /> SIKLUS HARI INI
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="brutal-card rounded-xl p-3.5 sm:p-4 min-w-0">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 flex items-center gap-1 truncate">
+                  <Zap className="w-3.5 h-3.5 text-[#111111] shrink-0" /> SIKLUS HARI INI
                 </div>
-                <div className="font-pixel text-2xl mt-1.5">{todayStats.count}</div>
+                <div className="font-pixel text-xl sm:text-2xl mt-1.5">{todayStats.count}</div>
               </div>
 
-              <div className="brutal-card rounded-xl p-4">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500">
-                  TOTAL TERTIMBANG
+              <div className="brutal-card rounded-xl p-3.5 sm:p-4 min-w-0">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 truncate">
+                  TERTIMBANG HARI INI
                 </div>
-                <div className="font-pixel text-2xl mt-1.5">
+                <div className="font-pixel text-xl sm:text-2xl mt-1.5">
                   {todayStats.totalKg} <span className="text-xs font-sans font-bold">kg</span>
                 </div>
               </div>
 
-              <div className="brutal-card rounded-xl p-4">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 flex items-center gap-1.5">
-                  <Sliders className="w-3.5 h-3.5 text-[#111111]" /> KALIBRASI / DZ
+              <div className="brutal-card rounded-xl p-3.5 sm:p-4 min-w-0">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 flex items-center gap-1 truncate">
+                  <Sliders className="w-3.5 h-3.5 text-[#111111] shrink-0" /> KALIBRASI / DZ
                 </div>
-                <div className="font-mono text-lg font-extrabold mt-1.5">
+                <div className="font-mono text-sm sm:text-lg font-extrabold mt-1.5 truncate">
                   {Number(telemetry.calFactor).toFixed(2)}{' '}
-                  <span className="text-xs text-neutral-500">
+                  <span className="text-[11px] sm:text-xs text-neutral-500">
                     / {Number(telemetry.deadzone).toFixed(1)}g
                   </span>
                 </div>
               </div>
 
-              <div className="brutal-card rounded-xl p-4">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 flex items-center gap-1.5">
-                  <Cpu className="w-3.5 h-3.5 text-[#111111]" /> OPERATOR &amp; IP
+              <div className="brutal-card rounded-xl p-3.5 sm:p-4 min-w-0">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 flex items-center gap-1 truncate">
+                  <Cpu className="w-3.5 h-3.5 text-[#111111] shrink-0" /> OPERATOR &amp; IP
                 </div>
-                <div className="text-sm font-extrabold mt-1.5 truncate">
+                <div className="text-xs sm:text-sm font-extrabold mt-1.5 truncate">
                   {meta.username || 'operator'}
                 </div>
-                <div className="font-mono text-[11px] text-neutral-500 truncate">
+                <div className="font-mono text-[10px] sm:text-[11px] text-neutral-500 truncate">
                   {isDeviceOnline ? meta.ip : 'Offline'}
                 </div>
               </div>
             </div>
 
-            <div className="brutal-card rounded-2xl p-5">
-              <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="brutal-card rounded-2xl p-4 sm:p-5 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h3 className="font-pixel text-xs sm:text-sm tracking-wide">
-                  RIWAYAT PENIMBANGAN TERAKHIR
+                  RIWAYAT TERAKHIR
                 </h3>
                 <button
                   onClick={() => handleTabChange('history')}
                   className="text-xs font-bold underline underline-offset-4 hover:text-neutral-600"
                 >
-                  Lihat Semua &amp; Export CSV &rarr;
+                  Buka Rekap &amp; Export &rarr;
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                  <thead>
-                    <tr className="border-b-2 border-[#111111] text-[10px] font-extrabold uppercase tracking-wider text-neutral-500">
-                      <th className="py-2 pr-3">WAKTU</th>
-                      <th className="py-2 pr-3">OPERATOR</th>
-                      <th className="py-2 pr-3">TARGET</th>
-                      <th className="py-2 pr-3">AKTUAL</th>
-                      <th className="py-2">STATUS</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {history.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="py-6 text-center text-neutral-400 text-xs">
-                          Belum ada siklus selesai. Tekan START untuk memulai penimbangan otomatis.
-                        </td>
-                      </tr>
-                    ) : (
-                      history.slice(0, 5).map((item) => {
-                        const badge = mapResultBadge(item.result);
-                        return (
-                          <tr key={item.id} className="border-b border-neutral-200 last:border-0">
-                            <td className="py-2.5 pr-3 font-medium whitespace-nowrap">
-                              {formatHistoryTime(item.timestamp)}
-                            </td>
-                            <td className="py-2.5 pr-3 font-semibold">{item.username || '-'}</td>
-                            <td className="py-2.5 pr-3 font-mono">{item.target} g</td>
-                            <td className="py-2.5 pr-3 font-mono font-bold">
+              {history.length === 0 ? (
+                <div className="py-6 text-center text-neutral-400 text-xs">
+                  Belum ada siklus selesai pada perangkat ini.
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-2 md:hidden">
+                    {history.slice(0, 5).map((item) => {
+                      const badge = mapResultBadge(item.result);
+                      return (
+                        <div
+                          key={item.id}
+                          className="p-3 rounded-xl bg-[#f8f8f6] border-2 border-[#111111] flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold truncate">
+                              {item.presetName || `Target ${item.target} g`}
+                            </div>
+                            <div className="text-[11px] text-neutral-500 mt-0.5">
+                              {formatHistoryTime(item.timestamp)} &bull; {item.username || '-'}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="font-mono text-sm font-extrabold">
                               {Number(item.actual).toFixed(1)} g
-                            </td>
-                            <td className="py-2.5">
-                              <span
-                                className={`px-2 py-0.5 rounded border border-[#111111] text-[10px] font-extrabold ${badge.cls}`}
-                              >
-                                {badge.text}
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                            </div>
+                            <span
+                              className={`inline-block mt-0.5 px-1.5 py-0.5 rounded border border-[#111111] text-[9px] font-extrabold ${badge.cls}`}
+                            >
+                              {badge.text}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                      <thead>
+                        <tr className="border-b-2 border-[#111111] text-[10px] font-extrabold uppercase tracking-wider text-neutral-500">
+                          <th className="py-2 pr-3">WAKTU</th>
+                          <th className="py-2 pr-3">TEMPLATE</th>
+                          <th className="py-2 pr-3">OPERATOR</th>
+                          <th className="py-2 pr-3">TARGET</th>
+                          <th className="py-2 pr-3">AKTUAL</th>
+                          <th className="py-2">STATUS</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {history.slice(0, 5).map((item) => {
+                          const badge = mapResultBadge(item.result);
+                          return (
+                            <tr key={item.id} className="border-b border-neutral-200 last:border-0">
+                              <td className="py-2.5 pr-3 font-medium whitespace-nowrap">
+                                {formatHistoryTime(item.timestamp)}
+                              </td>
+                              <td className="py-2.5 pr-3 font-bold">
+                                {item.presetName || `Manual (${item.target}g)`}
+                              </td>
+                              <td className="py-2.5 pr-3 font-semibold">{item.username || '-'}</td>
+                              <td className="py-2.5 pr-3 font-mono">{item.target} g</td>
+                              <td className="py-2.5 pr-3 font-mono font-bold">
+                                {Number(item.actual).toFixed(1)} g
+                              </td>
+                              <td className="py-2.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded border border-[#111111] text-[10px] font-extrabold ${badge.cls}`}
+                                >
+                                  {badge.text}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -414,6 +489,7 @@ export default function App() {
             {activeTab === 'history' && (
               <HistoryPanel
                 deviceId={deviceId}
+                devicesList={devicesList}
                 history={history}
                 onNotify={showToast}
               />

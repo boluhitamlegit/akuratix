@@ -9,11 +9,10 @@
     color: #111111;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 }
 
-/* Kanvas titik teknis khas alat ukur presisi */
 .tech-dot-grid {
   background-color: #f8f8f6;
   background-image: radial-gradient(rgba(17, 17, 17, 0.14) 1px, transparent 1px);
@@ -23,19 +22,34 @@
 .brutal-card {
   background-color: #ffffff;
   border: 2px solid #111111;
-  box-shadow: 4px 4px 0px #111111;
+  box-shadow: 3px 3px 0px #111111;
 }
 
 .brutal-card-yellow {
   background-color: #FFC700;
   border: 2px solid #111111;
-  box-shadow: 6px 6px 0px #111111;
+  box-shadow: 4px 4px 0px #111111;
+}
+
+@media (min-width: 768px) {
+  .brutal-card {
+    box-shadow: 4px 4px 0px #111111;
+  }
+  .brutal-card-yellow {
+    box-shadow: 6px 6px 0px #111111;
+  }
 }
 
 .brutal-btn {
   border: 2px solid #111111;
-  box-shadow: 3px 3px 0px #111111;
+  box-shadow: 2px 2px 0px #111111;
   transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease;
+}
+
+@media (min-width: 768px) {
+  .brutal-btn {
+    box-shadow: 3px 3px 0px #111111;
+  }
 }
 
 .brutal-btn:hover:not(:disabled) {
@@ -43,11 +57,10 @@
 }
 
 .brutal-btn:active:not(:disabled) {
-  transform: translate(3px, 3px);
+  transform: translate(2px, 2px);
   box-shadow: 0px 0px 0px #111111;
 }
 
-/* Pita hazard bergerak saat Relay RUN */
 @keyframes hazardSlide {
   from {
     background-position: 0 0;
@@ -94,4 +107,22 @@
 .akuratix-scroll::-webkit-scrollbar-thumb {
   background: #111111;
   border-radius: 999px;
+}
+
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  .brutal-card,
+  .brutal-card-yellow {
+    box-shadow: none !important;
+    border: 1px solid #111111 !important;
+  }
 }

@@ -1,13 +1,53 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { ref, onValue, query, limitToLast } from 'firebase/database';
-import { db, sendScaleCommand } from '../lib/firebase';
+import { ref, onValue, query, limitToLast, get } from 'firebase/database';
+import { db, sendScaleCommand, DEFAULT_DEVICE_ID, registerDeviceEntry } from '../lib/firebase';
 
 const ONLINE_TIMEOUT_SEC = 15;
+
+export function useDevicesList() {
+  const [devices, setDevices] = useState([
+    { id: DEFAULT_DEVICE_ID, name: 'AkuraTix-01' },
+  ]);
+
+  useEffect(() => {
+    const listRef = ref(db, 'devices/_shared/devices');
+    const unsub = onValue(listRef, (snap) => {
+      const val = snap.val();
+      const map = new Map();
+      map.set(DEFAULT_DEVICE_ID, { id: DEFAULT_DEVICE_ID, name: 'AkuraTix-01' });
+      if (val && typeof val === 'object') {
+        Object.entries(val).forEach(([id, item]) => {
+          if (!id.startsWith('_')) {
+            map.set(id, {
+              id,
+              name: item?.name || id,
+            });
+          }
+        });
+      }
+      setDevices(Array.from(map.values()));
+    });
+
+    ['scale_01', 'scale_02', 'scale_03'].forEach((probeId) => {
+      get(ref(db, `devices/${probeId}/meta/deviceName`))
+        .then((snap) => {
+          if (snap.exists()) {
+            registerDeviceEntry(probeId, snap.val());
+          }
+        })
+        .catch(() => {});
+    });
+
+    return () => unsub();
+  }, []);
+
+  return devices;
+}
 
 export function useScaleDevice(deviceId) {
   const [meta, setMeta] = useState({
     username: 'operator',
-    deviceName: 'AkuraTix-01',
+    deviceName: deviceId === 'scale_01' ? 'AkuraTix-01' : deviceId,
     online: false,
     rssi: 0,
     ip: '-',
@@ -29,6 +69,7 @@ export function useScaleDevice(deviceId) {
     panTolerance: 35,
     panState: 'IDLE',
     batchCount: 0,
+    presetName: '',
     updatedAt: 0,
   });
 
@@ -51,7 +92,6 @@ export function useScaleDevice(deviceId) {
   const lastSeenEpochRef = useRef(0);
   const lastCmdIdRef = useRef(0);
 
-  // 1. Status koneksi Web <-> Firebase
   useEffect(() => {
     const connRef = ref(db, '.info/connected');
     return onValue(connRef, (snap) => {
@@ -59,9 +99,11 @@ export function useScaleDevice(deviceId) {
     });
   }, []);
 
-  // 2. Listener TERPISAH per jalur agar update berat tidak memicu sort history/presets
   useEffect(() => {
     setLoading(true);
+    setWeightStream([]);
+    lastActivityMsRef.current = 0;
+    lastSeenEpochRef.current = 0;
 
     const unsubTelemetry = onValue(ref(db, `devices/${deviceId}/telemetry`), (snap) => {
       setLoading(false);
@@ -82,6 +124,9 @@ export function useScaleDevice(deviceId) {
       const m = snap.val();
       if (!m) return;
       setMeta((prev) => ({ ...prev, ...m }));
+      if (m.deviceName) {
+        registerDeviceEntry(deviceId, m.deviceName).catch(() => {});
+      }
       const epoch = Number(m.lastSeen) || 0;
       if (epoch > 0 && epoch !== lastSeenEpochRef.current) {
         lastSeenEpochRef.current = epoch;
@@ -96,13 +141,22 @@ export function useScaleDevice(deviceId) {
       setCommand((prev) => ({ ...prev, ...c }));
     });
 
-    const unsubPresets = onValue(ref(db, `devices/${deviceId}/presets`), (snap) => {
+    const unsubPresets = onValue(ref(db, 'devices/_shared/presets'), (snap) => {
       const p = snap.val();
-      if (!p) {
-        setPresets([]);
+      if (p) {
+        setPresets(Object.entries(p).map(([key, val]) => ({ id: key, ...val })));
         return;
       }
-      setPresets(Object.entries(p).map(([key, val]) => ({ id: key, ...val })));
+      get(ref(db, `devices/${deviceId}/presets`))
+        .then((legacySnap) => {
+          const lp = legacySnap.val();
+          if (lp) {
+            setPresets(Object.entries(lp).map(([key, val]) => ({ id: key, ...val })));
+          } else {
+            setPresets([]);
+          }
+        })
+        .catch(() => setPresets([]));
     });
 
     const historyQuery = query(ref(db, `devices/${deviceId}/history`), limitToLast(100));
@@ -113,7 +167,7 @@ export function useScaleDevice(deviceId) {
         return;
       }
       const list = Object.entries(h)
-        .map(([key, val]) => ({ id: key, ...val }))
+        .map(([key, val]) => ({ id: key, deviceId, ...val }))
         .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
       setHistory(list);
     });
@@ -127,7 +181,6 @@ export function useScaleDevice(deviceId) {
     };
   }, [deviceId]);
 
-  // 3. Evaluasi ONLINE/OFFLINE tiap 3 detik
   useEffect(() => {
     const evaluate = () => {
       const nowEpoch = Math.floor(Date.now() / 1000);
@@ -149,7 +202,6 @@ export function useScaleDevice(deviceId) {
     return () => clearInterval(timer);
   }, [meta.lastSeen, meta.online]);
 
-  // Stabil: tidak berubah tiap command.id naik
   const dispatchCommand = useCallback(
     async (action, value = 0, text = '') => {
       return sendScaleCommand(deviceId, action, {

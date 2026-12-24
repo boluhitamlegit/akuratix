@@ -1,6 +1,16 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Plus, Trash2, Pin, PinOff, Edit3, Check, X, Play, Sparkles } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import {
+  Plus,
+  Trash2,
+  Pin,
+  PinOff,
+  Edit3,
+  Check,
+  X,
+  Play,
+  Sparkles,
+  Tag,
+} from 'lucide-react';
 import { savePresetItem, togglePresetPin, deletePresetItem } from '../lib/firebase';
 
 const STARTER_PRESETS = [
@@ -11,7 +21,6 @@ const STARTER_PRESETS = [
 ];
 
 export default function PresetsPanel({
-  deviceId,
   presets,
   telemetry,
   onAction,
@@ -27,7 +36,7 @@ export default function PresetsPanel({
 
   const resetForm = () => {
     setEditingId(null);
-    setCode(`P${presets.length + 1}`);
+    setCode('');
     setName('');
     setTarget('500');
     setPinned(true);
@@ -39,24 +48,26 @@ export default function PresetsPanel({
     setName(item.name || '');
     setTarget(String(item.target || 500));
     setPinned(Boolean(item.pinned));
+    if (window.innerWidth < 1024) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     const numTarget = Math.round(Number(target));
     if (!name.trim()) {
-      onNotify('Nama preset wajib diisi.');
+      onNotify('Nama template wajib diisi.');
       return;
     }
     if (!Number.isFinite(numTarget) || numTarget < 10 || numTarget > 9990) {
-      onNotify('Target berat harus di antara 10 - 9990 gram.');
+      onNotify('Target berat harus antara 10 - 9990 gram.');
       return;
     }
 
     setSaving(true);
     try {
       await savePresetItem(
-        deviceId,
         {
           code: code.trim() || `P${presets.length + 1}`,
           name: name.trim(),
@@ -65,11 +76,11 @@ export default function PresetsPanel({
         },
         editingId
       );
-      onNotify(editingId ? 'Preset diperbarui.' : 'Preset baru tersimpan di Firebase.');
+      onNotify(editingId ? 'Template diperbarui.' : 'Template global tersimpan.');
       resetForm();
     } catch (err) {
       console.error(err);
-      onNotify('Gagal menyimpan preset.');
+      onNotify('Gagal menyimpan template.');
     } finally {
       setSaving(false);
     }
@@ -79,12 +90,12 @@ export default function PresetsPanel({
     setSaving(true);
     try {
       for (const item of STARTER_PRESETS) {
-        await savePresetItem(deviceId, item);
+        await savePresetItem(item);
       }
-      onNotify('4 preset bawaan berhasil dimuat ke Firebase.');
+      onNotify('4 template awal berhasil dimuat.');
     } catch (err) {
       console.error(err);
-      onNotify('Gagal memuat preset bawaan.');
+      onNotify('Gagal memuat template awal.');
     } finally {
       setSaving(false);
     }
@@ -92,45 +103,50 @@ export default function PresetsPanel({
 
   const handleDelete = async (id, label) => {
     try {
-      await deletePresetItem(deviceId, id);
+      await deletePresetItem(id);
       if (editingId === id) resetForm();
-      onNotify(`Preset "${label}" dihapus.`);
+      onNotify(`Template "${label}" dihapus.`);
     } catch (err) {
       console.error(err);
-      onNotify('Gagal menghapus preset.');
+      onNotify('Gagal menghapus template.');
     }
   };
 
   const handleTogglePin = async (item) => {
     try {
-      await togglePresetPin(deviceId, item.id, !item.pinned);
+      await togglePresetPin(item.id, !item.pinned);
     } catch (err) {
       console.error(err);
       onNotify('Gagal mengubah status PIN.');
     }
   };
 
-  const sortedPresets = [...presets].sort((a, b) => {
-    if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
-    return (Number(a.target) || 0) - (Number(b.target) || 0);
-  });
+  const sortedPresets = useMemo(() => {
+    return [...presets].sort((a, b) => {
+      if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
+      return (Number(a.target) || 0) - (Number(b.target) || 0);
+    });
+  }, [presets]);
+
+  const activePresetName = telemetry.presetName || '';
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      {/* Kiri: Form Tambah / Edit Preset */}
-      <div className="lg:col-span-4 brutal-card-yellow rounded-2xl p-5">
-        <div className="flex items-center justify-between gap-2 mb-4">
-          <div>
-            <span className="bg-[#111111] text-[#FFC700] font-pixel text-[11px] px-2.5 py-1 rounded-md">
-              {editingId ? 'EDIT PRESET' : 'PRESET BARU'}
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start min-w-0">
+      <div className="lg:col-span-4 brutal-card-yellow rounded-2xl p-4 sm:p-5 min-w-0">
+        <div className="flex items-start justify-between gap-2 mb-4">
+          <div className="min-w-0">
+            <span className="inline-block bg-[#111111] text-[#FFC700] font-pixel text-[10px] sm:text-[11px] px-2.5 py-1 rounded-md">
+              {editingId ? 'EDIT TEMPLATE' : 'TEMPLATE BARU'}
             </span>
-            <h2 className="font-pixel text-lg mt-2">SLOT TARGET</h2>
+            <h2 className="font-pixel text-base sm:text-lg mt-2 truncate">
+              SLOT ADONAN
+            </h2>
           </div>
           {editingId && (
             <button
               type="button"
               onClick={resetForm}
-              className="w-8 h-8 rounded-lg bg-white border-2 border-[#111111] flex items-center justify-center"
+              className="w-8 h-8 rounded-lg bg-white border-2 border-[#111111] flex items-center justify-center shrink-0"
               title="Batal edit"
             >
               <X className="w-4 h-4" />
@@ -139,8 +155,8 @@ export default function PresetsPanel({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
-          <div className="grid grid-cols-3 gap-2.5">
-            <div>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="min-w-0">
               <label className="block text-[10px] font-extrabold uppercase tracking-wider mb-1">
                 KODE
               </label>
@@ -150,10 +166,10 @@ export default function PresetsPanel({
                 placeholder={`P${presets.length + 1}`}
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-white border-2 border-[#111111] font-mono text-sm font-bold uppercase outline-none"
+                className="w-full px-2.5 py-2 rounded-xl bg-white border-2 border-[#111111] font-mono text-xs sm:text-sm font-bold uppercase outline-none"
               />
             </div>
-            <div className="col-span-2">
+            <div className="col-span-2 min-w-0">
               <label className="block text-[10px] font-extrabold uppercase tracking-wider mb-1">
                 TARGET (GRAM)
               </label>
@@ -165,23 +181,23 @@ export default function PresetsPanel({
                 required
                 value={target}
                 onChange={(e) => setTarget(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-white border-2 border-[#111111] font-mono text-sm font-bold outline-none"
+                className="w-full px-3 py-2 rounded-xl bg-white border-2 border-[#111111] font-mono text-xs sm:text-sm font-bold outline-none"
               />
             </div>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-[10px] font-extrabold uppercase tracking-wider mb-1">
-              NAMA SLOT / PRODUK
+              NAMA TEMPLATE / ADONAN
             </label>
             <input
               type="text"
               maxLength={32}
               required
-              placeholder="Contoh: Adonan Kue 250g"
+              placeholder="Contoh: Bolu Ketan 250g"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-white border-2 border-[#111111] text-sm font-bold outline-none"
+              className="w-full px-3 py-2 rounded-xl bg-white border-2 border-[#111111] text-xs sm:text-sm font-bold outline-none"
             />
           </div>
 
@@ -190,32 +206,45 @@ export default function PresetsPanel({
               type="checkbox"
               checked={pinned}
               onChange={(e) => setPinned(e.target.checked)}
-              className="w-4 h-4 accent-[#111111]"
+              className="w-4 h-4 accent-[#111111] shrink-0"
             />
-            <span className="text-xs font-bold">Sematkan (PIN) di bar cepat Kokpit</span>
+            <span className="text-xs font-bold leading-snug">
+              Sematkan (PIN) di bar cepat Dashboard
+            </span>
           </label>
 
           <button
             type="submit"
             disabled={saving}
-            className="w-full brutal-btn rounded-xl py-2.5 bg-[#111111] text-[#FFC700] font-pixel text-xs tracking-wider flex items-center justify-center gap-2 disabled:opacity-50"
+            className="w-full brutal-btn rounded-xl py-2.5 bg-[#111111] text-[#FFC700] font-pixel text-[11px] sm:text-xs tracking-wider flex items-center justify-center gap-2 disabled:opacity-50"
           >
-            {editingId ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-            {saving ? 'MENYIMPAN...' : editingId ? 'SIMPAN PERUBAHAN' : 'TAMBAH PRESET'}
+            {editingId ? <Check className="w-4 h-4 shrink-0" /> : <Plus className="w-4 h-4 shrink-0" />}
+            <span>{saving ? 'MENYIMPAN...' : editingId ? 'SIMPAN PERUBAHAN' : 'TAMBAH TEMPLATE'}</span>
           </button>
         </form>
       </div>
 
-      {/* Kanan: Daftar Slot Tersimpan di Firebase */}
-      <div className="lg:col-span-8 brutal-card rounded-2xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <div>
-            <h3 className="font-pixel text-sm sm:text-base tracking-wide">
-              DAFTAR PRESET CLOUD ({sortedPresets.length})
-            </h3>
-            <p className="text-xs text-neutral-500 mt-0.5">
-              Sinkron otomatis antara HP dan laptop via Firebase. Target aktif saat ini:{' '}
+      <div className="lg:col-span-8 brutal-card rounded-2xl p-4 sm:p-5 min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-pixel text-xs sm:text-base tracking-wide">
+                TEMPLATE GLOBAL ({sortedPresets.length})
+              </h3>
+              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-[#FFC700] border border-[#111111]">
+                SEMUA ALAT
+              </span>
+            </div>
+            <p className="text-[11px] sm:text-xs text-neutral-500 mt-1 leading-relaxed">
+              Target aktif:{' '}
               <b className="text-[#111111] font-mono">{telemetry.target} g</b>
+              {activePresetName && (
+                <>
+                  {' '}
+                  &bull; Template:{' '}
+                  <b className="text-[#111111]">{activePresetName}</b>
+                </>
+              )}
             </p>
           </div>
 
@@ -223,42 +252,44 @@ export default function PresetsPanel({
             <button
               onClick={handleSeedDefaults}
               disabled={saving}
-              className="brutal-btn rounded-xl px-3.5 py-2 bg-[#FFC700] text-[#111111] text-xs font-extrabold flex items-center gap-1.5"
+              className="brutal-btn rounded-xl px-3.5 py-2 bg-[#FFC700] text-[#111111] text-xs font-extrabold flex items-center gap-1.5 shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              Muat 4 Preset Awal
+              Muat 4 Template Awal
             </button>
           )}
         </div>
 
         {sortedPresets.length === 0 ? (
-          <div className="border-2 border-dashed border-neutral-300 rounded-xl p-8 text-center">
-            <p className="text-sm font-bold text-neutral-600">
-              Belum ada preset tersimpan di Firebase.
+          <div className="border-2 border-dashed border-neutral-300 rounded-xl p-6 sm:p-8 text-center">
+            <p className="text-xs sm:text-sm font-bold text-neutral-600">
+              Belum ada template global tersimpan.
             </p>
-            <p className="text-xs text-neutral-500 mt-1">
-              Tambahkan lewat form di samping atau klik <b>Muat 4 Preset Awal</b> untuk memulai cepat.
+            <p className="text-[11px] sm:text-xs text-neutral-500 mt-1">
+              Buat nama adonan lewat form agar riwayat dan rekap antar alat otomatis terkelompok rapi.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {sortedPresets.map((item) => {
-              const isActive = Number(telemetry.target) === Number(item.target);
+              const isActive =
+                Number(telemetry.target) === Number(item.target) &&
+                (!activePresetName || activePresetName === item.name);
+
               return (
-                <motion.div
+                <div
                   key={item.id}
-                  layout
-                  className={`rounded-xl p-4 border-2 border-[#111111] transition-colors flex flex-col justify-between gap-3 ${
+                  className={`rounded-xl p-3.5 sm:p-4 border-2 border-[#111111] transition-colors flex flex-col justify-between gap-3 min-w-0 ${
                     isActive
                       ? 'bg-[#111111] text-[#FFC700]'
                       : 'bg-[#f8f8f6] text-[#111111] shadow-brutal-sm'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`font-mono text-[11px] font-extrabold px-2 py-0.5 rounded border ${
+                          className={`font-mono text-[10px] sm:text-[11px] font-extrabold px-2 py-0.5 rounded border ${
                             isActive
                               ? 'bg-[#FFC700] text-[#111111] border-[#FFC700]'
                               : 'bg-white text-[#111111] border-[#111111]'
@@ -268,16 +299,22 @@ export default function PresetsPanel({
                         </span>
                         {item.pinned && (
                           <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-80">
-                            • PIN
+                            &bull; PIN
                           </span>
                         )}
                       </div>
-                      <div className="text-sm font-extrabold mt-2 truncate">{item.name}</div>
-                      <div className="font-pixel text-xl mt-0.5">{item.target} g</div>
+                      <div className="text-xs sm:text-sm font-extrabold mt-2 flex items-center gap-1.5 min-w-0">
+                        <Tag className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                        <span className="truncate">{item.name}</span>
+                      </div>
+                      <div className="font-pixel text-lg sm:text-xl mt-1">
+                        {item.target} g
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
+                        type="button"
                         onClick={() => handleTogglePin(item)}
                         title={item.pinned ? 'Lepas PIN' : 'Sematkan PIN'}
                         className="w-8 h-8 rounded-lg border-2 border-[#111111] bg-white text-[#111111] flex items-center justify-center hover:bg-[#FFC700]"
@@ -285,15 +322,17 @@ export default function PresetsPanel({
                         {item.pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
                       </button>
                       <button
+                        type="button"
                         onClick={() => startEdit(item)}
-                        title="Edit preset"
+                        title="Edit template"
                         className="w-8 h-8 rounded-lg border-2 border-[#111111] bg-white text-[#111111] flex items-center justify-center hover:bg-[#FFC700]"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDelete(item.id, item.name)}
-                        title="Hapus preset"
+                        title="Hapus template"
                         className="w-8 h-8 rounded-lg border-2 border-[#111111] bg-rose-100 text-rose-700 flex items-center justify-center hover:bg-rose-200"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -302,21 +341,29 @@ export default function PresetsPanel({
                   </div>
 
                   <button
+                    type="button"
                     disabled={telemetry.running}
                     onClick={async () => {
-                      await onAction('SET_TARGET', item.target, `Target diset ke ${item.target} g (${item.name})`);
+                      await onAction(
+                        'SET_TARGET',
+                        item.target,
+                        `Template ${item.name} (${item.target} g)`,
+                        item.name
+                      );
                       onGoMonitor();
                     }}
-                    className={`w-full rounded-lg py-2 px-3 border-2 border-[#111111] text-xs font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-45 ${
+                    className={`w-full rounded-lg py-2 px-3 border-2 border-[#111111] text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-45 ${
                       isActive
                         ? 'bg-[#FFC700] text-[#111111]'
                         : 'bg-[#8EC5A2] text-[#111111] hover:brightness-95'
                     }`}
                   >
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                    {isActive ? 'SEDANG AKTIF (BUKA KOKPIT)' : 'PAKAI TARGET INI'}
+                    <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                    <span className="truncate">
+                      {isActive ? 'AKTIF (BUKA DASHBOARD)' : 'PAKAI TEMPLATE INI'}
+                    </span>
                   </button>
-                </motion.div>
+                </div>
               );
             })}
           </div>
