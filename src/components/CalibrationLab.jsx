@@ -54,7 +54,7 @@ export default function CalibrationLab({ telemetry, command, onAction }) {
         <div className="brutal-card rounded-xl p-4 bg-rose-100 flex items-center gap-3 text-sm font-bold text-rose-900">
           <AlertTriangle className="w-5 h-5 shrink-0" />
           <span>
-            Proses penimbangan sedang <b>RUN</b>. Hentikan relay (STOP) di Kokpit sebelum mengubah
+            Proses penimbangan sedang <b>RUN</b>. Hentikan relay (STOP) di Dashboard sebelum mengubah
             kalibrasi atau filter.
           </span>
         </div>
