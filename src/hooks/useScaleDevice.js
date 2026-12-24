@@ -23,6 +23,12 @@ export function useScaleDevice(deviceId) {
     calFactor: 77.92,
     deadzone: 2.5,
     cutoffOffset: 0,
+    panMode: false,
+    panAutoRelay: false,
+    panWeight: 160,
+    panTolerance: 35,
+    panState: 'IDLE',
+    batchCount: 0,
     updatedAt: 0,
   });
 

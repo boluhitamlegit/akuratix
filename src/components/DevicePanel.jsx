@@ -120,7 +120,7 @@ export default function DevicePanel({
               { btn: 'TARE (GPIO 25)', desc: 'Nolkan timbangan (Set 0) saat status STOP.' },
               { btn: 'UP / DOWN (GPIO 26/27)', desc: 'Tekan ±10 g atau tahan untuk ubah target cepat.' },
               { btn: 'START / STOP (GPIO 32)', desc: 'Mulai siklus otomatis atau Emergency Stop kapan saja.' },
-              { btn: 'TAHAN TARE + DOWN (4 dtk)', desc: 'Paksa buka Hotspot SmartScale-Setup tanpa laptop.' },
+              { btn: 'TAHAN TARE + DOWN (4 dtk)', desc: 'Paksa buka Hotspot AkuraTix-Setup tanpa laptop.' },
             ].map((row) => (
               <div
                 key={row.btn}
@@ -175,7 +175,7 @@ export default function DevicePanel({
             <h3 className="font-pixel text-sm">GANTI WI-FI / HOTSPOT AP</h3>
           </div>
           <p className="text-xs text-neutral-600 mb-4">
-            Aktifkan mode Access Point <b>SmartScale-Setup</b> dari jarak jauh untuk mengganti
+            Aktifkan mode Access Point <b>AkuraTix-Setup</b> dari jarak jauh untuk mengganti
             jaringan Wi-Fi lewat halaman Captive Portal (<code>192.168.4.1</code>).
           </p>
 
@@ -193,13 +193,13 @@ export default function DevicePanel({
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>
                   ESP32 akan memutus Wi-Fi saat ini dan memancarkan hotspot{' '}
-                  <b>SmartScale-Setup</b>. Lanjutkan?
+                  <b>AkuraTix-Setup</b>. Lanjutkan?
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={() => {
-                    onAction('START_AP', 0, 'Perintah Hotspot SmartScale-Setup dikirim');
+                    onAction('START_AP', 0, 'Perintah Hotspot AkuraTix-Setup dikirim');
                     setConfirmAP(false);
                   }}
                   className="brutal-btn rounded-lg py-2 bg-rose-600 text-white text-xs font-extrabold"

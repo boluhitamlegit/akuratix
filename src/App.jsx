@@ -3,13 +3,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import TopStatusBar from './components/TopStatusBar';
 import ScaleStage from './components/ScaleStage';
 import ControlDeck from './components/ControlDeck';
+import PanModeCard from './components/PanModeCard';
 import { useScaleDevice } from './hooks/useScaleDevice';
 import { useDynamicTab } from './hooks/useDynamicTab';
 import { DEFAULT_DEVICE_ID } from './lib/firebase';
 import { playClickSound, playTargetReachedSound } from './lib/sound';
 import { ArrowRight, Bookmark, Sliders, Cpu, Zap } from 'lucide-react';
 
-// Lazy load tab sekunder agar muat awal jauh lebih ringan
 const PresetsPanel = lazy(() => import('./components/PresetsPanel'));
 const CalibrationLab = lazy(() => import('./components/CalibrationLab'));
 const HistoryPanel = lazy(() => import('./components/HistoryPanel'));
@@ -68,7 +68,10 @@ export default function App() {
   const [showCelebration, setShowCelebration] = useState(false);
 
   const prevRunningRef = useRef(false);
+  const prevPanStateRef = useRef('IDLE');
   const toastTimerRef = useRef(null);
+  const celebrationTimerRef = useRef(null);
+  const lastCelebrationAtRef = useRef(0);
 
   useDynamicTab({
     weight: telemetry.weight,
@@ -77,18 +80,42 @@ export default function App() {
     isDeviceOnline,
   });
 
+  const triggerCelebration = useCallback(() => {
+    const now = Date.now();
+    if (now - lastCelebrationAtRef.current < 1500) return;
+    lastCelebrationAtRef.current = now;
+    playTargetReachedSound(soundOn);
+    setShowCelebration(true);
+    if (celebrationTimerRef.current) clearTimeout(celebrationTimerRef.current);
+    celebrationTimerRef.current = setTimeout(() => setShowCelebration(false), 2600);
+  }, [soundOn]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (celebrationTimerRef.current) clearTimeout(celebrationTimerRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     const wasRunning = prevRunningRef.current;
     prevRunningRef.current = Boolean(telemetry.running);
 
     const effTarget = (Number(telemetry.target) || 500) - (Number(telemetry.cutoffOffset) || 0);
     if (wasRunning && !telemetry.running && Number(telemetry.weight) >= effTarget - 5) {
-      playTargetReachedSound(soundOn);
-      setShowCelebration(true);
-      const timer = setTimeout(() => setShowCelebration(false), 2600);
-      return () => clearTimeout(timer);
+      triggerCelebration();
     }
-  }, [telemetry.running, telemetry.weight, telemetry.target, telemetry.cutoffOffset, soundOn]);
+  }, [telemetry.running, telemetry.weight, telemetry.target, telemetry.cutoffOffset, triggerCelebration]);
+
+  useEffect(() => {
+    const prev = prevPanStateRef.current;
+    const curr = telemetry.panState || 'IDLE';
+    prevPanStateRef.current = curr;
+
+    if (prev === 'FILLING' && curr === 'WAIT_REMOVE') {
+      triggerCelebration();
+    }
+  }, [telemetry.panState, triggerCelebration]);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -180,7 +207,6 @@ export default function App() {
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
         {activeTab === 'monitor' && (
           <div className="space-y-5">
-            {/* BARIS 1: Scale Stage + Control Deck */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
               <div className="lg:col-span-7">
                 <ScaleStage
@@ -208,7 +234,8 @@ export default function App() {
               </div>
             </div>
 
-            {/* BARIS 2: Quick Presets */}
+            <PanModeCard telemetry={telemetry} onAction={handleAction} />
+
             <div className="brutal-card rounded-2xl p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div className="flex items-center gap-2">
@@ -259,7 +286,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* BARIS 3: 4 KPI Ringkas */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="brutal-card rounded-xl p-4">
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 flex items-center gap-1.5">
@@ -302,7 +328,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* BARIS 4: Pratinjau Riwayat */}
             <div className="brutal-card rounded-2xl p-5">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <h3 className="font-pixel text-xs sm:text-sm tracking-wide">
