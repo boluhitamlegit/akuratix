@@ -15,7 +15,7 @@ import {
 import AkuraTixLogo from './AkuraTixLogo';
 
 const NAV_ITEMS = [
-  { id: 'monitor', label: 'Kokpit', shortLabel: 'Kokpit', icon: Gauge },
+  { id: 'monitor', label: 'Kokpit', shortLabel: 'Dashboard', icon: Gauge },
   { id: 'presets', label: 'Preset', shortLabel: 'Preset', icon: Bookmark },
   { id: 'calibration', label: 'Kalibrasi', shortLabel: 'Kalibrasi', icon: Sliders },
   { id: 'history', label: 'Riwayat', shortLabel: 'Rekap', icon: History },
