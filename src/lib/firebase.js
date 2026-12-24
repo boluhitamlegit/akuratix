@@ -87,3 +87,17 @@ export async function deleteHistoryItem(deviceId, historyId) {
 export async function clearAllHistory(deviceId) {
   await remove(ref(db, `devices/${deviceId}/history`));
 }
+export async function deleteHistoryBatch(items = []) {
+  if (!items.length) return;
+  const byDevice = {};
+  items.forEach(({ deviceId, id }) => {
+    if (!deviceId || !id) return;
+    if (!byDevice[deviceId]) byDevice[deviceId] = {};
+    byDevice[deviceId][id] = null;
+  });
+  await Promise.all(
+    Object.entries(byDevice).map(([devId, updates]) =>
+      update(ref(db, `devices/${devId}/history`), updates)
+    )
+  );
+}

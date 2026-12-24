@@ -16,8 +16,11 @@ import {
   CheckCircle2,
   Cpu,
   User,
+  CheckSquare,
+  Square,
+  X,
 } from 'lucide-react';
-import { db, deleteHistoryItem, clearAllHistory } from '../lib/firebase';
+import { db, deleteHistoryItem, deleteHistoryBatch } from '../lib/firebase';
 
 const PERIOD_OPTIONS = [
   { id: 'TODAY', label: 'Hari Ini' },
@@ -105,7 +108,10 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [expandedKey, setExpandedKey] = useState(null);
-  const [confirmClear, setConfirmClear] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState(() => new Set());
+  const [confirmDeleteMode, setConfirmDeleteMode] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     const unsubs = normalizedDevices.map((dev) => {
@@ -275,6 +281,7 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
           totalSec: 0,
           byDevice: {},
           byOperator: {},
+          items: [],
         });
       }
       const g = map.get(name);
@@ -285,6 +292,7 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
       const opLabel = item.username || 'operator';
 
       g.count += 1;
+      g.items.push({ deviceId: item.deviceId, id: item.id });
       g.totalGram += actual;
       g.totalDiff += diff;
       g.totalSec += dur;
@@ -308,6 +316,86 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
       barPct: Math.max(6, Math.round((g.totalGram / maxGram) * 100)),
     }));
   }, [filtered]);
+
+  useEffect(() => {
+    setSelectedKeys(new Set());
+    setConfirmDeleteMode(null);
+  }, [subTab, deviceFilter, period, startDate, endDate, operatorFilter, statusFilter, search]);
+
+  const currentSelectableKeys = useMemo(() => {
+    if (subTab === 'recap') return recapGroups.map((g) => g.name);
+    return filtered.map((item) => `${item.deviceId}::${item.id}`);
+  }, [subTab, recapGroups, filtered]);
+
+  const selectedRecords = useMemo(() => {
+    if (selectedKeys.size === 0) return [];
+    if (subTab === 'recap') {
+      const list = [];
+      recapGroups.forEach((g) => {
+        if (selectedKeys.has(g.name)) list.push(...g.items);
+      });
+      return list;
+    }
+    return filtered
+      .filter((item) => selectedKeys.has(`${item.deviceId}::${item.id}`))
+      .map((item) => ({ deviceId: item.deviceId, id: item.id }));
+  }, [subTab, selectedKeys, recapGroups, filtered]);
+
+  const allSelected =
+    currentSelectableKeys.length > 0 &&
+    currentSelectableKeys.every((k) => selectedKeys.has(k));
+
+  const toggleSelectMode = () => {
+    setSelectMode((prev) => {
+      if (prev) {
+        setSelectedKeys(new Set());
+        setConfirmDeleteMode(null);
+      }
+      return !prev;
+    });
+  };
+
+  const toggleSelectKey = (key) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+    setConfirmDeleteMode(null);
+  };
+
+  const toggleSelectAll = () => {
+    setConfirmDeleteMode(null);
+    if (allSelected) {
+      setSelectedKeys(new Set());
+    } else {
+      setSelectedKeys(new Set(currentSelectableKeys));
+    }
+  };
+
+  const handleExecuteBatchDelete = async (mode) => {
+    const targets =
+      mode === 'ALL'
+        ? filtered.map((item) => ({ deviceId: item.deviceId, id: item.id }))
+        : selectedRecords;
+
+    if (targets.length === 0) return;
+
+    setDeleting(true);
+    try {
+      await deleteHistoryBatch(targets);
+      setSelectedKeys(new Set());
+      setConfirmDeleteMode(null);
+      setSelectMode(false);
+      onNotify(`${targets.length} data riwayat berhasil dihapus.`);
+    } catch (err) {
+      console.error(err);
+      onNotify('Gagal menghapus riwayat terpilih.');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const deviceScopeLabel =
     deviceFilter === 'ALL' ? 'Semua Alat' : deviceNameMap[deviceFilter] || deviceFilter;
@@ -433,18 +521,6 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
     }
   };
 
-  const handleClearDeviceHistory = async () => {
-    const targetDev = deviceFilter === 'ALL' ? deviceId : deviceFilter;
-    try {
-      await clearAllHistory(targetDev);
-      setConfirmClear(false);
-      onNotify(`Riwayat perangkat ${deviceNameMap[targetDev] || targetDev} dibersihkan.`);
-    } catch (err) {
-      console.error(err);
-      onNotify('Gagal menghapus riwayat.');
-    }
-  };
-
   return (
     <div className="space-y-4 sm:space-y-5 min-w-0">
       <div className="hidden print:block border-b-2 border-[#111111] pb-3 mb-4">
@@ -557,6 +633,16 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
               <Printer className="w-3.5 h-3.5 shrink-0" />
               <span>PDF A4</span>
             </button>
+            <button
+              onClick={toggleSelectMode}
+              disabled={filtered.length === 0}
+              className={`flex-1 sm:flex-none brutal-btn rounded-xl px-3 py-2 text-xs font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-45 ${
+                selectMode ? 'bg-[#111111] text-[#FFC700]' : 'bg-rose-100 text-rose-800'
+              }`}
+            >
+              {selectMode ? <X className="w-3.5 h-3.5 shrink-0" /> : <Trash2 className="w-3.5 h-3.5 shrink-0" />}
+              <span>{selectMode ? 'Tutup Hapus' : 'Hapus'}</span>
+            </button>
           </div>
         </div>
 
@@ -614,10 +700,7 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
 
             <select
               value={deviceFilter}
-              onChange={(e) => {
-                setDeviceFilter(e.target.value);
-                setConfirmClear(false);
-              }}
+              onChange={(e) => setDeviceFilter(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border-2 border-[#111111] text-xs font-bold bg-white outline-none"
             >
               <option value="ALL">Semua Alat ({normalizedDevices.length})</option>
@@ -654,6 +737,73 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
           </div>
         </div>
 
+        {selectMode && filtered.length > 0 && (
+          <div className="rounded-xl border-2 border-[#111111] bg-rose-50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 no-print">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleSelectAll}
+                className="brutal-btn rounded-lg px-2.5 py-1.5 bg-white text-[#111111] text-[11px] font-extrabold flex items-center gap-1.5"
+              >
+                {allSelected ? (
+                  <CheckSquare className="w-3.5 h-3.5 text-[#111111]" />
+                ) : (
+                  <Square className="w-3.5 h-3.5 text-neutral-500" />
+                )}
+                <span>{allSelected ? 'Batal Pilih Semua' : `Pilih Semua (${currentSelectableKeys.length})`}</span>
+              </button>
+
+              <span className="text-[11px] font-bold text-rose-900">
+                Terpilih: {selectedRecords.length} data
+              </span>
+            </div>
+
+            {confirmDeleteMode ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-extrabold text-rose-900">
+                  {confirmDeleteMode === 'ALL'
+                    ? `Hapus semua ${filtered.length} data?`
+                    : `Hapus ${selectedRecords.length} data terpilih?`}
+                </span>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => handleExecuteBatchDelete(confirmDeleteMode)}
+                  className="brutal-btn rounded-lg px-3 py-1.5 bg-rose-600 text-white text-[11px] font-extrabold disabled:opacity-50"
+                >
+                  {deleting ? 'Menghapus...' : 'Ya, Hapus'}
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setConfirmDeleteMode(null)}
+                  className="px-2.5 py-1.5 rounded-lg border-2 border-[#111111] bg-white text-[11px] font-bold"
+                >
+                  Batal
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={selectedRecords.length === 0}
+                  onClick={() => setConfirmDeleteMode('SELECTED')}
+                  className="flex-1 sm:flex-none brutal-btn rounded-lg px-3 py-1.5 bg-[#111111] text-[#FFC700] text-[11px] font-extrabold disabled:opacity-40"
+                >
+                  Hapus Terpilih ({selectedRecords.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteMode('ALL')}
+                  className="flex-1 sm:flex-none brutal-btn rounded-lg px-3 py-1.5 bg-rose-600 text-white text-[11px] font-extrabold"
+                >
+                  Hapus Semua ({filtered.length})
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {subTab === 'recap' ? (
           recapGroups.length === 0 ? (
             <div className="py-10 text-center text-neutral-400 text-xs border-2 border-dashed border-neutral-300 rounded-xl">
@@ -664,22 +814,38 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
               <div className="space-y-3 md:hidden">
                 {recapGroups.map((g) => {
                   const isOpen = expandedKey === g.name;
+                  const isSelected = selectedKeys.has(g.name);
                   const diffText = g.totalDiff >= 0 ? `+${g.totalDiff.toFixed(0)} g` : `${g.totalDiff.toFixed(0)} g`;
                   return (
                     <div
                       key={g.name}
-                      className="rounded-xl border-2 border-[#111111] bg-[#f8f8f6] overflow-hidden"
+                      className={`rounded-xl border-2 border-[#111111] overflow-hidden ${
+                        selectMode && isSelected ? 'bg-rose-50' : 'bg-[#f8f8f6]'
+                      }`}
                     >
                       <button
                         type="button"
-                        onClick={() => setExpandedKey(isOpen ? null : g.name)}
+                        onClick={() =>
+                          selectMode ? toggleSelectKey(g.name) : setExpandedKey(isOpen ? null : g.name)
+                        }
                         className="w-full p-3.5 text-left"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-sm font-extrabold truncate">{g.name}</div>
-                            <div className="text-[11px] text-neutral-600 mt-0.5">
-                              {g.count} loyang &bull; {formatDuration(g.totalSec)}
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            {selectMode && (
+                              <span className="mt-0.5 shrink-0">
+                                {isSelected ? (
+                                  <CheckSquare className="w-4 h-4 text-rose-600" />
+                                ) : (
+                                  <Square className="w-4 h-4 text-neutral-500" />
+                                )}
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <div className="text-sm font-extrabold truncate">{g.name}</div>
+                              <div className="text-[11px] text-neutral-600 mt-0.5">
+                                {g.count} loyang &bull; {formatDuration(g.totalSec)}
+                              </div>
                             </div>
                           </div>
                           <div className="text-right shrink-0 flex items-center gap-1.5">
@@ -689,11 +855,12 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
                                 Selisih {diffText}
                               </div>
                             </div>
-                            {isOpen ? (
-                              <ChevronUp className="w-4 h-4 shrink-0" />
-                            ) : (
-                              <ChevronDown className="w-4 h-4 shrink-0" />
-                            )}
+                            {!selectMode &&
+                              (isOpen ? (
+                                <ChevronUp className="w-4 h-4 shrink-0" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4 shrink-0" />
+                              ))}
                           </div>
                         </div>
 
@@ -702,7 +869,7 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
                         </div>
                       </button>
 
-                      {isOpen && (
+                      {!selectMode && isOpen && (
                         <div className="px-3.5 pb-3.5 pt-2 border-t border-[#111111]/15 bg-white space-y-2 text-xs">
                           <div className="flex flex-wrap gap-1.5">
                             <span className="px-2 py-0.5 rounded bg-emerald-100 border border-[#111111] text-[10px] font-extrabold">
@@ -746,6 +913,17 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
                 <table className="w-full text-left border-collapse text-xs sm:text-sm">
                   <thead>
                     <tr className="border-b-2 border-[#111111] text-[10px] font-extrabold uppercase tracking-wider text-neutral-500">
+                      {selectMode && (
+                        <th className="py-2.5 pr-2 w-8 no-print">
+                          <button type="button" onClick={toggleSelectAll} className="flex items-center">
+                            {allSelected ? (
+                              <CheckSquare className="w-4 h-4 text-rose-600" />
+                            ) : (
+                              <Square className="w-4 h-4 text-neutral-500" />
+                            )}
+                          </button>
+                        </th>
+                      )}
                       <th className="py-2.5 pr-3">NAMA TEMPLATE / ADONAN</th>
                       <th className="py-2.5 pr-3 text-right">LOYANG</th>
                       <th className="py-2.5 pr-3 text-right">TOTAL BERAT</th>
@@ -758,20 +936,35 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
                   <tbody>
                     {recapGroups.map((g) => {
                       const isOpen = expandedKey === g.name;
+                      const isSelected = selectedKeys.has(g.name);
                       const diffText = g.totalDiff >= 0 ? `+${g.totalDiff.toFixed(0)} g` : `${g.totalDiff.toFixed(0)} g`;
                       return (
                         <React.Fragment key={g.name}>
                           <tr
-                            onClick={() => setExpandedKey(isOpen ? null : g.name)}
-                            className="border-b border-neutral-200 hover:bg-[#FFFDF2] cursor-pointer"
+                            onClick={() =>
+                              selectMode ? toggleSelectKey(g.name) : setExpandedKey(isOpen ? null : g.name)
+                            }
+                            className={`border-b border-neutral-200 cursor-pointer ${
+                              selectMode && isSelected ? 'bg-rose-50' : 'hover:bg-[#FFFDF2]'
+                            }`}
                           >
+                            {selectMode && (
+                              <td className="py-3 pr-2 no-print">
+                                {isSelected ? (
+                                  <CheckSquare className="w-4 h-4 text-rose-600" />
+                                ) : (
+                                  <Square className="w-4 h-4 text-neutral-400" />
+                                )}
+                              </td>
+                            )}
                             <td className="py-3 pr-3 min-w-[200px]">
                               <div className="flex items-center gap-1.5 font-extrabold">
-                                {isOpen ? (
-                                  <ChevronUp className="w-3.5 h-3.5 shrink-0 no-print" />
-                                ) : (
-                                  <ChevronDown className="w-3.5 h-3.5 shrink-0 no-print" />
-                                )}
+                                {!selectMode &&
+                                  (isOpen ? (
+                                    <ChevronUp className="w-3.5 h-3.5 shrink-0 no-print" />
+                                  ) : (
+                                    <ChevronDown className="w-3.5 h-3.5 shrink-0 no-print" />
+                                  ))}
                                 <span>{g.name}</span>
                               </div>
                               <div className="w-40 h-1.5 rounded-full bg-neutral-200 overflow-hidden mt-1.5 no-print">
@@ -809,7 +1002,7 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
                             </td>
                           </tr>
 
-                          {isOpen && (
+                          {!selectMode && isOpen && (
                             <tr className="bg-[#f8f8f6] border-b border-neutral-200">
                               <td colSpan={7} className="py-2.5 px-4 text-xs">
                                 <div className="flex flex-wrap items-center gap-4">
@@ -846,6 +1039,7 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
                   </tbody>
                   <tfoot>
                     <tr className="border-t-2 border-[#111111] bg-[#FFFDF0] font-extrabold">
+                      {selectMode && <td className="no-print" />}
                       <td className="py-3 pr-3 font-pixel text-xs">TOTAL KESELURUHAN</td>
                       <td className="py-3 pr-3 text-right font-pixel text-sm">{summary.count}</td>
                       <td className="py-3 pr-3 text-right font-mono">{summary.totalKg} kg</td>
@@ -868,54 +1062,42 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-1 no-print">
-              <span className="text-[11px] font-bold text-neutral-500">
-                Menampilkan {filtered.length} catatan penimbangan
-              </span>
-
-              {deviceFilter !== 'ALL' &&
-                (!confirmClear ? (
-                  <button
-                    onClick={() => setConfirmClear(true)}
-                    className="brutal-btn rounded-xl px-3 py-1.5 bg-rose-100 text-rose-800 text-[11px] font-extrabold flex items-center gap-1.5"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Bersihkan {deviceScopeLabel}
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={handleClearDeviceHistory}
-                      className="brutal-btn rounded-xl px-3 py-1.5 bg-rose-600 text-white text-[11px] font-extrabold"
-                    >
-                      Hapus Semua?
-                    </button>
-                    <button
-                      onClick={() => setConfirmClear(false)}
-                      className="px-2.5 py-1.5 rounded-xl border-2 border-[#111111] text-[11px] font-bold bg-white"
-                    >
-                      Batal
-                    </button>
-                  </div>
-                ))}
-            </div>
-
             <div className="space-y-2.5 md:hidden">
               {filtered.map((item) => {
+                const rowKey = `${item.deviceId}::${item.id}`;
+                const isSelected = selectedKeys.has(rowKey);
                 const badge = mapStatusBadge(item.result);
                 const diffNum = Number(item.diff) || 0;
                 return (
                   <div
-                    key={`${item.deviceId}-${item.id}`}
-                    className="p-3.5 rounded-xl bg-[#f8f8f6] border-2 border-[#111111] space-y-2"
+                    key={rowKey}
+                    onClick={() => selectMode && toggleSelectKey(rowKey)}
+                    className={`p-3.5 rounded-xl border-2 border-[#111111] space-y-2 ${
+                      selectMode
+                        ? isSelected
+                          ? 'bg-rose-50 cursor-pointer'
+                          : 'bg-[#f8f8f6] cursor-pointer'
+                        : 'bg-[#f8f8f6]'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-xs font-extrabold truncate">
-                          {resolveTemplateName(item)}
-                        </div>
-                        <div className="text-[10px] text-neutral-500 mt-0.5">
-                          {formatFullDateTime(item.timestamp)}
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        {selectMode && (
+                          <span className="mt-0.5 shrink-0">
+                            {isSelected ? (
+                              <CheckSquare className="w-4 h-4 text-rose-600" />
+                            ) : (
+                              <Square className="w-4 h-4 text-neutral-500" />
+                            )}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold truncate">
+                            {resolveTemplateName(item)}
+                          </div>
+                          <div className="text-[10px] text-neutral-500 mt-0.5">
+                            {formatFullDateTime(item.timestamp)}
+                          </div>
                         </div>
                       </div>
                       <span
@@ -941,13 +1123,15 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
                             ({diffNum >= 0 ? `+${diffNum.toFixed(1)}` : diffNum.toFixed(1)})
                           </span>
                         </div>
-                        <button
-                          onClick={() => handleDeleteRow(item.deviceId, item.id)}
-                          title="Hapus baris"
-                          className="p-1.5 rounded-lg bg-white border border-[#111111] text-rose-700 no-print"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {!selectMode && (
+                          <button
+                            onClick={() => handleDeleteRow(item.deviceId, item.id)}
+                            title="Hapus baris"
+                            className="p-1.5 rounded-lg bg-white border border-[#111111] text-rose-700 no-print"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -959,6 +1143,17 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
               <table className="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="border-b-2 border-[#111111] text-[10px] font-extrabold uppercase tracking-wider text-neutral-500">
+                    {selectMode && (
+                      <th className="py-2.5 pr-2 w-8 no-print">
+                        <button type="button" onClick={toggleSelectAll} className="flex items-center">
+                          {allSelected ? (
+                            <CheckSquare className="w-4 h-4 text-rose-600" />
+                          ) : (
+                            <Square className="w-4 h-4 text-neutral-500" />
+                          )}
+                        </button>
+                      </th>
+                    )}
                     <th className="py-2.5 pr-3">WAKTU</th>
                     <th className="py-2.5 pr-3">ALAT</th>
                     <th className="py-2.5 pr-3">TEMPLATE</th>
@@ -968,18 +1163,36 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
                     <th className="py-2.5 pr-3">SELISIH</th>
                     <th className="py-2.5 pr-3">DURASI</th>
                     <th className="py-2.5 pr-3">STATUS</th>
-                    <th className="py-2.5 text-right no-print">AKSI</th>
+                    {!selectMode && <th className="py-2.5 text-right no-print">AKSI</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {filtered.map((item) => {
+                    const rowKey = `${item.deviceId}::${item.id}`;
+                    const isSelected = selectedKeys.has(rowKey);
                     const badge = mapStatusBadge(item.result);
                     const diffNum = Number(item.diff) || 0;
                     return (
                       <tr
-                        key={`${item.deviceId}-${item.id}`}
-                        className="border-b border-neutral-200 last:border-0 hover:bg-[#FFFDF2]"
+                        key={rowKey}
+                        onClick={() => selectMode && toggleSelectKey(rowKey)}
+                        className={`border-b border-neutral-200 last:border-0 ${
+                          selectMode
+                            ? isSelected
+                              ? 'bg-rose-50 cursor-pointer'
+                              : 'hover:bg-rose-50/40 cursor-pointer'
+                            : 'hover:bg-[#FFFDF2]'
+                        }`}
                       >
+                        {selectMode && (
+                          <td className="py-2.5 pr-2 no-print">
+                            {isSelected ? (
+                              <CheckSquare className="w-4 h-4 text-rose-600" />
+                            ) : (
+                              <Square className="w-4 h-4 text-neutral-400" />
+                            )}
+                          </td>
+                        )}
                         <td className="py-2.5 pr-3 font-medium whitespace-nowrap text-xs">
                           {formatFullDateTime(item.timestamp)}
                         </td>
@@ -1011,15 +1224,17 @@ export default function HistoryPanel({ deviceId, devicesList = [], history = [],
                             {badge.text}
                           </span>
                         </td>
-                        <td className="py-2.5 text-right no-print">
-                          <button
-                            onClick={() => handleDeleteRow(item.deviceId, item.id)}
-                            title="Hapus baris ini"
-                            className="p-1.5 rounded-lg border border-transparent hover:border-[#111111] hover:bg-rose-100 text-neutral-500 hover:text-rose-700"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
+                        {!selectMode && (
+                          <td className="py-2.5 text-right no-print">
+                            <button
+                              onClick={() => handleDeleteRow(item.deviceId, item.id)}
+                              title="Hapus baris ini"
+                              className="p-1.5 rounded-lg border border-transparent hover:border-[#111111] hover:bg-rose-100 text-neutral-500 hover:text-rose-700"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
